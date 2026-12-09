@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CV Builder – App Conversion Guide</title>
+<meta name="claude:search" content="A step-by-step guide page for converting a single-file CV Builder web page into an installable app. Covers React and Tailwind rebuild, features, PWA, Capacitor, testing, publishing, timeline and risks. Styled as a documentation page with tables and code blocks.">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<style type="text/tailwindcss">
+  @layer components {
+    h2 { @apply text-2xl font-bold text-[#17365d] dark:text-blue-300 mt-12 mb-3 pb-2 border-b border-slate-300 dark:border-slate-700; }
+    h3 { @apply text-lg font-semibold mt-7 mb-2; }
+    p, li { @apply leading-relaxed; }
+    ul { @apply list-disc pl-6 space-y-1 my-3; }
+    ol { @apply list-decimal pl-6 space-y-1 my-3; }
+    p { @apply my-3; }
+    code { @apply bg-slate-200 dark:bg-slate-700 px-1 py-0.5 rounded text-[0.9em]; }
+    pre { @apply bg-slate-900 text-slate-100 rounded-lg p-4 my-3 overflow-x-auto text-sm leading-snug; }
+    pre code { @apply bg-transparent p-0; }
+    .tw { @apply overflow-x-auto my-4 rounded-lg border border-slate-300 dark:border-slate-700; }
+    table { @apply w-full text-sm text-left bg-white dark:bg-slate-800; }
+    th { @apply bg-[#17365d] text-white p-3 font-semibold; }
+    td { @apply p-3 border-t border-slate-200 dark:border-slate-700 align-top; }
+  }
+  :root { box-sizing: border-box; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+  html { scroll-behavior: smooth; scroll-padding-top: 1rem; }
+  body { background: #f3f5f9; color: #1f2937; font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif; }
+  @media (prefers-color-scheme: dark) { body { background: #0f1724; color: #d6dbe4; } }
+</style>
+</head>
+<body>
+
+<header class="bg-[#17365d] text-white px-6 py-12">
+  <div class="max-w-4xl mx-auto">
+    <p class="text-blue-200 text-sm">Guide</p>
+    <h1 class="text-3xl sm:text-4xl font-bold mt-1">CV Builder – App Conversion Guide</h1>
+    <p class="mt-3 text-blue-100 text-lg">A step-by-step guide to turn the single-file CV Builder web page into an installable app for phones and desktops.</p>
+  </div>
+</header>
+
+<main class="max-w-4xl mx-auto px-5 pb-16">
+
+<h2>1. Conversion route at a glance</h2>
+<div class="tw"><table>
+<tr><th>Stage</th><th>Result</th><th>Effort</th></tr>
+<tr><td>1. Rebuild in React + Tailwind</td><td>Maintainable web app</td><td>1 to 2 weeks</td></tr>
+<tr><td>2. Add features</td><td>Saved drafts, entries, templates, PDF download</td><td>1 to 3 weeks</td></tr>
+<tr><td>3. Make it a PWA</td><td>Installable, works offline</td><td>2 to 3 days</td></tr>
+<tr><td>4. Wrap with Capacitor</td><td>Android and iOS apps</td><td>1 week</td></tr>
+<tr><td>5. Publish</td><td>Live on web, Google Play, App Store</td><td>1 to 2 weeks</td></tr>
+</table></div>
+<p>You can stop after stage 3 and already have an installable app. Stages 4 and 5 are only needed for app store listings.</p>
+
+<h2>2. Before you start</h2>
+<ul>
+<li>Install <strong>Node.js</strong> (current LTS version) and a code editor such as VS Code.</li>
+<li>Keep a copy of the original <code>AI CV Builder.html</code> to compare against.</li>
+<li>For Android builds, install <strong>Android Studio</strong>. For iOS builds, you need a <strong>Mac with Xcode</strong>.</li>
+<li>Create a project folder and a Git repository so every step can be undone.</li>
+</ul>
+
+<h2>3. Stage 1: Rebuild in React and Tailwind</h2>
+<h3>3.1 Create the project</h3>
+<pre><code>npm create vite@latest cv-builder -- --template react
+cd cv-builder
+npm install
+npm install -D tailwindcss@3 postcss autoprefixer
+npx tailwindcss init -p</code></pre>
+
+<h3>3.2 Configure Tailwind</h3>
+<p>In <code>tailwind.config.js</code>, set the content paths and add the navy colour:</p>
+<pre><code>export default {
+  content: ["./index.html", "./src/**/*.{js,jsx}"],
+  theme: { extend: { colors: { navy: "#17365d" } } },
+  plugins: [],
+};</code></pre>
+<p>In <code>src/index.css</code>, add:</p>
+<pre><code>@tailwind base;
+@tailwind components;
+@tailwind utilities;</code></pre>
+
+<h3>3.3 Folder structure</h3>
+<pre><code>src/
+  App.jsx
+  components/
+    CVForm.jsx
+    CVPreview.jsx
+    SkillBadge.jsx
+    Toolbar.jsx
+  utils/
+    skills.js
+    storage.js</code></pre>
+
+<h3>3.4 Replace <code>updateCV()</code> with state</h3>
+<p>The old code copied values by hand. In React, one object holds the CV and the preview reads from it:</p>
+<pre><code>const [cv, setCv] = useState({
+  name: "", job: "", email: "", phone: "", location: "",
+  profile: "", experience: "", education: "",
+  skills: "", certifications: "",
+});
+
+const update = (field, value) =&gt;
+  setCv(prev =&gt; ({ ...prev, [field]: value }));</code></pre>
+<p>Each input then uses <code>value={cv.name}</code> and <code>onChange={e =&gt; update("name", e.target.value)}</code>. The preview updates on every keystroke, so the Update button is removed.</p>
+
+<h3>3.5 Move the skills logic</h3>
+<p>Put the old split, trim and filter code in <code>utils/skills.js</code>:</p>
+<pre><code>export const parseSkills = (text) =&gt;
+  text.split(",").map(s =&gt; s.trim()).filter(Boolean);</code></pre>
+
+<h3>3.6 Map the old code to components</h3>
+<div class="tw"><table>
+<tr><th>Old code</th><th>New location</th></tr>
+<tr><td><code>.form-box</code></td><td><code>CVForm.jsx</code></td></tr>
+<tr><td><code>#cv</code> and its sections</td><td><code>CVPreview.jsx</code></td></tr>
+<tr><td><code>.skill</code> span</td><td><code>SkillBadge.jsx</code></td></tr>
+<tr><td>Buttons</td><td><code>Toolbar.jsx</code></td></tr>
+<tr><td><code>@media (max-width: 800px)</code></td><td>Tailwind classes such as <code>grid-cols-1 md:grid-cols-2</code></td></tr>
+<tr><td><code>@media print</code></td><td><code>print:hidden</code> classes and a print stylesheet</td></tr>
+</table></div>
+
+<h3>3.7 Check</h3>
+<p>The new app should look the same as the old page and the preview should update as you type.</p>
+
+<h2>4. Stage 2: Add the features an app needs</h2>
+<h3>4.1 Save drafts</h3>
+<pre><code>// storage.js
+const KEY = "cv-builder-draft";
+export const saveCv = (cv) =&gt; localStorage.setItem(KEY, JSON.stringify(cv));
+export const loadCv = () =&gt; {
+  try { return JSON.parse(localStorage.getItem(KEY)); }
+  catch { return null; }
+};</code></pre>
+<p>Load the draft when the app starts and save it whenever the CV changes (<code>useEffect</code>). Add <strong>New CV</strong> and <strong>Export / Import JSON</strong> buttons as a backup.</p>
+
+<h3>4.2 Structured experience and education</h3>
+<p>Replace the one text box with a list of entries:</p>
+<pre><code>{ title: "", company: "", start: "", end: "", details: "" }</code></pre>
+<p>Add buttons to add, remove and reorder entries.</p>
+
+<h3>4.3 Templates and colour</h3>
+<p>Store <code>template</code> and <code>accentColor</code> in the CV object. Build two or three preview layouts (for example Classic, Modern, Compact) and let the user switch between them.</p>
+
+<h3>4.4 Reliable PDF download</h3>
+<p>Browser print can behave differently on phones and inside app wrappers. Use a PDF library such as <code>html2pdf.js</code> or <code>jspdf</code> with <code>html2canvas</code>:</p>
+<pre><code>npm install html2pdf.js</code></pre>
+<p>Set a fixed A4 size for the CV element so the PDF matches the preview.</p>
+
+<h3>4.5 Validation</h3>
+<ul>
+<li>Name is required</li>
+<li>Email must have a valid format</li>
+<li>Show a short message under the field when something is wrong</li>
+</ul>
+
+<h2>5. Stage 3: Make it a PWA</h2>
+<p>A Progressive Web App can be installed from the browser and used offline.</p>
+<pre><code>npm install -D vite-plugin-pwa</code></pre>
+<p>Add the plugin in <code>vite.config.js</code> with a manifest:</p>
+<pre><code>VitePWA({
+  registerType: "autoUpdate",
+  manifest: {
+    name: "CV Builder",
+    short_name: "CV Builder",
+    theme_color: "#17365d",
+    background_color: "#ffffff",
+    display: "standalone",
+    icons: [
+      { src: "icon-192.png", sizes: "192x192", type: "image/png" },
+      { src: "icon-512.png", sizes: "512x512", type: "image/png" }
+    ]
+  }
+})</code></pre>
+<p>Then:</p>
+<ol>
+<li>Create the two icons and put them in the <code>public</code> folder.</li>
+<li>Run <code>npm run build</code> and host the <code>dist</code> folder on HTTPS (Netlify, Vercel or GitHub Pages).</li>
+<li>Open the site on a phone and choose <strong>Add to Home Screen</strong> or <strong>Install</strong>.</li>
+<li>Turn on airplane mode and confirm the app still opens.</li>
+</ol>
+
+<h2>6. Stage 4: Wrap as a native app with Capacitor</h2>
+<p>Only do this if you want store listings or device features.</p>
+<pre><code>npm install @capacitor/core @capacitor/cli
+npx cap init "CV Builder" com.yourname.cvbuilder --web-dir=dist
+npm install @capacitor/android @capacitor/ios
+npm run build
+npx cap add android
+npx cap add ios
+npx cap sync</code></pre>
+<p>Then open each native project:</p>
+<pre><code>npx cap open android   # opens Android Studio
+npx cap open ios       # opens Xcode (Mac only)</code></pre>
+<p>After every change to the web code, run <code>npm run build</code> followed by <code>npx cap sync</code>.</p>
+
+<h3>6.1 Saving and sharing the PDF on a phone</h3>
+<p>A webview cannot always download files like a desktop browser. Add:</p>
+<pre><code>npm install @capacitor/filesystem @capacitor/share</code></pre>
+<p>Generate the PDF, write it to the device with the Filesystem plugin, then open the share sheet so the user can email it or save it to Files.</p>
+
+<h3>6.2 Native details to set</h3>
+<ul>
+<li>App name, bundle id (<code>com.yourname.cvbuilder</code>) and version number</li>
+<li>App icon and splash screen</li>
+<li>Status bar colour matching the navy header</li>
+<li>Safe-area padding so content is not hidden by notches</li>
+</ul>
+
+<h2>7. Stage 5: Test and publish</h2>
+<h3>7.1 Test checklist</h3>
+<div class="tw"><table>
+<tr><th>Area</th><th>Check</th></tr>
+<tr><td>Typing</td><td>Preview updates with no lag</td></tr>
+<tr><td>Saving</td><td>Close and reopen: data is still there</td></tr>
+<tr><td>PDF</td><td>Output matches the preview, A4, no cut-off text</td></tr>
+<tr><td>Offline</td><td>App opens and works with no connection</td></tr>
+<tr><td>Screens</td><td>Small phone, large phone, tablet, desktop</td></tr>
+<tr><td>Accessibility</td><td>Labels read by screen readers, keyboard works, text contrast is good</td></tr>
+<tr><td>Long content</td><td>Very long text and 30+ skills still look correct</td></tr>
+</table></div>
+
+<h3>7.2 Publishing options</h3>
+<div class="tw"><table>
+<tr><th>Option</th><th>Needs</th><th>Notes</th></tr>
+<tr><td>Website / PWA</td><td>Free static host</td><td>Fastest; updates are instant</td></tr>
+<tr><td>Google Play</td><td>Google Play developer account (one-time fee)</td><td>Upload an Android App Bundle built in Android Studio</td></tr>
+<tr><td>Apple App Store</td><td>Apple Developer Program (yearly fee) and a Mac</td><td>Upload through Xcode; review takes longer</td></tr>
+</table></div>
+<p>Fees and rules change, so check the current store pages before paying.</p>
+
+<h3>7.3 Store listing material</h3>
+<ul>
+<li>App name, short and full description</li>
+<li>Icon and screenshots for phone sizes</li>
+<li>Privacy policy (state that CV data stays on the device)</li>
+<li>Support email</li>
+</ul>
+
+<h2>8. Timeline</h2>
+<div class="tw"><table>
+<tr><th>Week</th><th>Work</th></tr>
+<tr><td>1</td><td>Project setup, components, live preview</td></tr>
+<tr><td>2</td><td>Drafts, structured entries, validation</td></tr>
+<tr><td>3</td><td>Templates, PDF download</td></tr>
+<tr><td>4</td><td>PWA, testing on real phones</td></tr>
+<tr><td>5</td><td>Capacitor, native builds</td></tr>
+<tr><td>6</td><td>Store submission and fixes</td></tr>
+</table></div>
+<p>A solo developer can compress this by shipping the PWA after week 4 and treating stores as a later step.</p>
+
+<h2>9. Risks and fixes</h2>
+<div class="tw"><table>
+<tr><th>Risk</th><th>Fix</th></tr>
+<tr><td>PDF looks different on iOS</td><td>Use a fixed A4 container and test early on a real iPhone</td></tr>
+<tr><td>localStorage cleared by the system</td><td>Offer JSON export and import</td></tr>
+<tr><td>Store rejection</td><td>Follow store guidelines, add a privacy policy, make the app more than a plain website wrapper (offline use, file saving and sharing help)</td></tr>
+<tr><td>Scope growth</td><td>Finish stages 1 to 3 before adding extras</td></tr>
+<tr><td>Different screen sizes</td><td>Use Tailwind responsive classes and test on several devices</td></tr>
+</table></div>
+
+<h2>10. Done means</h2>
+<ul>
+<li>The app matches the original design and has all its features</li>
+<li>Live preview, saved drafts and PDF download all work</li>
+<li>It installs on a phone and works offline</li>
+<li>It passes the test checklist in section 7.1</li>
+</ul>
+
+<h2>11. Next action</h2>
+<p>Run the commands in section 3.1, copy the original CSS colours into the Tailwind config, and build <code>CVForm</code> and <code>CVPreview</code> first.</p>
+
+</main>
+</body>
+</html>
